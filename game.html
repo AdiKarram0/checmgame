@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مهمة عدي كرام - محاكاة البولي بروبيلين</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #1a202c; }
+        #canvas-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+        .pointer-events-auto { pointer-events: auto; }
+        .glass-panel { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Layer -->
+    <div id="ui-layer" class="flex flex-col justify-between p-6">
+        
+        <!-- Header -->
+        <div class="glass-panel p-4 text-center pointer-events-auto max-w-2xl mx-auto border-b-4 border-blue-500">
+            <h1 class="text-2xl font-bold text-gray-800">مهمة الطالب: عدي كرام 🎓</h1>
+            <h2 id="stage-title" class="text-lg text-blue-600 font-semibold mt-1">المرحلة 1: مختبر البلمرة</h2>
+            <p id="stage-desc" class="text-sm text-gray-600 mt-2">تعرف على جزيء المونومير (البروبيلين) وقم بتحويله إلى بوليمير.</p>
+        </div>
+
+        <!-- Dynamic Controls Container -->
+        <div id="controls-container" class="flex justify-center mb-10 pointer-events-auto">
+            <!-- Stage 1 Controls -->
+            <div id="stage1-controls" class="text-center glass-panel p-4 pointer-events-auto">
+                <p class="font-bold mb-2 text-gray-800">اختر المونومير الصحيح لإنتاج البولي بروبيلين:</p>
+                <div class="flex gap-2 justify-center">
+                    <button onclick="checkMonomer(false)" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded transition hover:scale-105">الإيثيلين</button>
+                    <button onclick="checkMonomer(true)" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition hover:scale-105">البروبيلين</button>
+                    <button onclick="checkMonomer(false)" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded transition hover:scale-105">كلوريد الفينيل</button>
+                </div>
+            </div>
+
+            <!-- Stage 2 Controls -->
+            <div id="temp-controls" class="hidden glass-panel p-4 w-80 text-center">
+                <label class="block text-gray-700 font-bold mb-2">درجة الحرارة: <span id="temp-display" class="text-red-500">20</span> °C</label>
+                <input type="range" id="temp-slider" min="-50" max="200" value="20" class="w-full accent-red-500" dir="ltr">
+                <div id="thermal-messages" class="mt-2 text-sm font-bold text-blue-600 min-h-[40px]"></div>
+                <button id="btn-verify-temp" class="mt-2 bg-green-500 hover:bg-green-600 text-white px-4 py-1 rounded w-full">تأكيد القيم</button>
+            </div>
+
+            <!-- Stage 3 Controls -->
+            <div id="uses-controls" class="hidden glass-panel p-4 text-center">
+                <p class="text-gray-800 font-bold">ابحث عن الأشياء المصنوعة من PP واضغط عليها</p>
+                <p class="text-blue-600 font-bold mt-2">تم العثور: <span id="items-found">0</span> / 3</p>
+            </div>
+
+            <!-- Stage 4 Controls -->
+            <div id="eco-controls" class="hidden glass-panel p-4 text-center">
+                <p class="text-gray-800 font-bold">اضغط على النفايات البلاستيكية لفرزها في حاوية إعادة التدوير رقم 5</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-overlay" class="fixed inset-0 bg-black bg-opacity-70 z-50 flex items-center justify-center pointer-events-auto transition-opacity duration-300 hidden">
+        
+        <!-- Transition Modal -->
+        <div id="msg-modal" class="glass-panel p-8 max-w-md w-full text-center hidden">
+            <h2 id="msg-title" class="text-2xl font-bold text-green-600 mb-4">أحسنت!</h2>
+            <p id="msg-body" class="text-gray-700 mb-6"></p>
+            <button id="btn-next-stage" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded w-full">الانتقال للمرحلة التالية</button>
+        </div>
+
+        <!-- Final Win Card (Polymer ID) -->
+        <div id="win-modal" class="glass-panel p-8 max-w-2xl w-full hidden overflow-y-auto max-h-[90vh]">
+            <div class="border-4 border-blue-600 p-6 rounded-lg bg-white relative">
+                <div class="absolute top-0 right-0 bg-blue-600 text-white px-4 py-1 rounded-bl-lg font-bold">بطاقة هوية معتمدة</div>
+                <h2 class="text-3xl font-black text-center text-gray-800 mb-2">بطاقة هوية البوليمير</h2>
+                <p class="text-center text-gray-500 mb-6 font-semibold">إعداد الطالب: عدي كرام</p>
+                
+                <div class="space-y-4 text-right">
+                    <div class="bg-gray-50 p-3 rounded">
+                        <span class="font-bold text-blue-800">📌 مقدمة:</span> المواد البوليميرية هي جزيئات عملاقة تتكون من وحدات متكررة مترابطة، تستخدم في شتى مجالات الحياة.
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-blue-50 p-3 rounded"><span class="font-bold">🧪 الاسم العلمي:</span><br>Polypropylene (PP) البولي بروبيلين</div>
+                        <div class="bg-blue-50 p-3 rounded"><span class="font-bold">⚙️ طريقة البلمرة:</span><br>بلمرة بالإضافة (Addition Polymerization)</div>
+                        <div class="bg-purple-50 p-3 rounded"><span class="font-bold">🧊 درجة التزجج (Tg):</span><br>حوالي -10°C</div>
+                        <div class="bg-red-50 p-3 rounded"><span class="font-bold">🔥 درجة الانصهار (Tm):</span><br>حوالي 160°C</div>
+                    </div>
+                    <div class="bg-gray-50 p-3 rounded flex flex-col gap-2">
+                        <div><span class="font-bold text-blue-800">🧬 المونومير (Monomer):</span> البروبيلين (Propylene) <span dir="ltr">CH₂=CH-CH₃</span></div>
+                        <div><span class="font-bold text-blue-800">🔗 وحدة التكرار (Repeating Unit):</span> <span dir="ltr">[-CH₂-CH(CH₃)-]n</span></div>
+                    </div>
+                    <div class="bg-gray-50 p-3 rounded">
+                        <span class="font-bold text-blue-800">🛠️ الاستعمالات:</span> الأنابيب، الكراسي البلاستيكية، العبوات، الألعاب، وحاويات الطعام.
+                    </div>
+                    <div class="bg-green-50 p-3 rounded">
+                        <span class="font-bold text-green-800">🌍 البيئة وإعادة التدوير:</span> البلاستيك يسبب تلوثاً بيئياً إذا لم يعالج. يتم إعادة تدوير الـ PP ضمن الفئة رقم (5) عن طريق صهره وإعادة تشكيله لتقليل البصمة الكربونية.
+                    </div>
+                </div>
+                <button onclick="location.reload()" class="mt-6 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded w-full">إعادة التجربة</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Game State ---
+        let currentStage = 1;
+        
+        // --- Three.js Setup ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x2d3748);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(5, 10, 5);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // Raycaster for interactions
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let clickableObjects = [];
+
+        // Groups for stages
+        const stageGroup = new THREE.Group();
+        scene.add(stageGroup);
+
+        // --- Materials ---
+        const matCarbon = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 });
+        const matHydrogen = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+        const matBond = new THREE.MeshStandardMaterial({ color: 0xaaaaaa });
+        const matPP = new THREE.MeshStandardMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.9 }); // Blueish PP
+
+        // --- Helpers ---
+        function clearStage() {
+            while(stageGroup.children.length > 0){ 
+                stageGroup.remove(stageGroup.children[0]); 
+            }
+            clickableObjects = [];
+        }
+
+        function createAtom(x, y, z, mat, scale=1) {
+            const geo = new THREE.SphereGeometry(scale, 32, 32);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y, z);
+            return mesh;
+        }
+
+        // --- Stage 1: Polymerization ---
+        function initStage1() {
+            clearStage();
+            camera.position.set(0, 0, 10);
+            
+            // Draw Monomer (Propylene CH2=CH-CH3) - Abstract representation
+            const monomer = new THREE.Group();
+            
+            const c1 = createAtom(-1.5, 0, 0, matCarbon, 0.6);
+            const c2 = createAtom(0, 0, 0, matCarbon, 0.6);
+            const c3 = createAtom(1.5, -1, 0, matCarbon, 0.6); // CH3 group
+            
+            monomer.add(c1, c2, c3);
+            stageGroup.add(monomer);
+
+            // Animate idle rotation
+            monomer.userData.update = () => { monomer.rotation.y += 0.01; };
+        }
+
+        // Check monomer choice
+        function checkMonomer(isCorrect) {
+            if(!isCorrect) {
+                alert("إجابة خاطئة! هذا المونومير لا يناسب إنتاج البولي بروبيلين. حاول مرة أخرى.");
+                return;
+            }
+            clearStage();
+            // Show Polymer Chain (Repeating Units)
+            const chain = new THREE.Group();
+            for(let i=-3; i<=3; i++) {
+                const unit = new THREE.Group();
+                const cBackbone = createAtom(i*1.5, 0, 0, matCarbon, 0.5);
+                const cBranch = createAtom(i*1.5, -1.2, (i%2===0)?0.5:-0.5, matCarbon, 0.4);
+                unit.add(cBackbone, cBranch);
+                chain.add(unit);
+            }
+            stageGroup.add(chain);
+            chain.userData.update = () => { chain.rotation.y -= 0.005; };
+
+            setTimeout(() => showModal("بلمرة ناجحة!", "تحولت مونوميرات البروبيلين لتشكل سلاسل طويلة من البولي بروبيلين (PP) عبر عملية البلمرة بالإضافة."), 1500);
+        }
+
+        // --- Stage 2: Thermal Testing ---
+        let tgFound = false, tmFound = false;
+        let polymerBlock;
+        function initStage2() {
+            clearStage();
+            camera.position.set(0, 3, 8);
+            camera.lookAt(0,0,0);
+
+            // Heater
+            const heaterGeo = new THREE.BoxGeometry(4, 0.5, 4);
+            const heaterMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+            const heater = new THREE.Mesh(heaterGeo, heaterMat);
+            heater.position.y = -0.25;
+            stageGroup.add(heater);
+
+            // Polymer Block
+            const polyGeo = new THREE.BoxGeometry(2, 2, 2);
+            polymerBlock = new THREE.Mesh(polyGeo, matPP.clone());
+            polymerBlock.position.y = 1;
+            stageGroup.add(polymerBlock);
+
+            document.getElementById('stage1-controls').classList.add('hidden');
+            document.getElementById('temp-controls').classList.remove('hidden');
+        }
+
+        document.getElementById('temp-slider').addEventListener('input', (e) => {
+            if(currentStage !== 2) return;
+            const temp = parseInt(e.target.value);
+            document.getElementById('temp-display').innerText = temp;
+            const msgBox = document.getElementById('thermal-messages');
+
+            // Visuals based on temp
+            if(temp < -10) {
+                polymerBlock.scale.set(1, 1, 1);
+                polymerBlock.material.color.setHex(0x3b82f6); // Rigid blue
+                msgBox.innerText = "البوليمير صلب وهش.";
+            } 
+            else if (temp >= -10 && temp < 160) {
+                if(!tgFound && temp >= -10) {
+                    tgFound = true;
+                }
+                // Tg passed - Rubbery/Flexible state
+                polymerBlock.material.color.setHex(0x60a5fa);
+                const wobble = Math.sin(Date.now() * 0.01) * 0.1;
+                polymerBlock.scale.set(1 + wobble, 1 - wobble, 1 + wobble);
+                msgBox.innerText = "تم اكتشاف درجة التزجج Tg (-10°C). البوليمير أصبح مرناً.";
+            }
+            else if (temp >= 160) {
+                if(!tmFound) tmFound = true;
+                // Tm passed - Melted state
+                polymerBlock.scale.set(2, 0.2, 2);
+                polymerBlock.position.y = 0.1;
+                polymerBlock.material.color.setHex(0x93c5fd);
+                msgBox.innerText = "تم اكتشاف درجة الانصهار Tm (160°C). البوليمير انصهر.";
+            }
+        });
+
+        document.getElementById('btn-verify-temp').addEventListener('click', () => {
+             if(tgFound && tmFound) {
+                 showModal("اختبار حراري مكتمل!", "تم تحديد الخصائص الحرارية بنجاح:\nTg = -10°C\nTm = 160°C");
+             } else {
+                 alert("لم تكتشف جميع الخصائص الحرارية بعد! استمر في تغيير درجة الحرارة لملاحظة التغيرات.");
+             }
+        });
+
+        // --- Stage 3: Real World Uses ---
+        let itemsFoundCount = 0;
+        function initStage3() {
+            clearStage();
+            camera.position.set(0, 5, 12);
+            camera.lookAt(0,0,0);
+
+            document.getElementById('temp-controls').classList.add('hidden');
+            document.getElementById('uses-controls').classList.remove('hidden');
+
+            // Room Floor
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({color: 0xaaaaaa}));
+            floor.rotation.x = -Math.PI / 2;
+            stageGroup.add(floor);
+
+            // Object 1: Chair
+            const chairMat = new THREE.MeshStandardMaterial({color: 0xeab308});
+            const chair = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 1.5), chairMat);
+            chair.position.set(-3, 1, -2);
+            chair.userData = { name: "كرسي بلاستيكي", found: false };
+            stageGroup.add(chair);
+            clickableObjects.push(chair);
+
+            // Object 2: Pipe
+            const pipeMat = new THREE.MeshStandardMaterial({color: 0x9ca3af});
+            const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 3), pipeMat);
+            pipe.rotation.z = Math.PI / 2;
+            pipe.position.set(0, 0.3, 2);
+            pipe.userData = { name: "أنبوب مياه", found: false };
+            stageGroup.add(pipe);
+            clickableObjects.push(pipe);
+
+            // Object 3: Container
+            const contMat = new THREE.MeshStandardMaterial({color: 0xef4444, transparent: true, opacity: 0.8});
+            const container = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.5, 16), contMat);
+            container.position.set(3, 0.75, -1);
+            container.userData = { name: "عبوة حفظ طعام", found: false };
+            stageGroup.add(container);
+            clickableObjects.push(container);
+
+            // Distractor 1: Wood
+            const woodMat = new THREE.MeshStandardMaterial({color: 0x8b4513});
+            const woodBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), woodMat);
+            woodBox.position.set(-1, 0.75, -3);
+            woodBox.userData = { isDistractor: true };
+            stageGroup.add(woodBox);
+            clickableObjects.push(woodBox);
+            
+            // Distractor 2: Metal
+            const metalMat = new THREE.MeshStandardMaterial({color: 0xaaaaaa, metalness: 0.8});
+            const metalSphere = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), metalMat);
+            metalSphere.position.set(2, 1, 2);
+            metalSphere.userData = { isDistractor: true };
+            stageGroup.add(metalSphere);
+            clickableObjects.push(metalSphere);
+        }
+
+        // --- Stage 4: Environment & Recycling ---
+        function initStage4() {
+            clearStage();
+            camera.position.set(0, 4, 10);
+            camera.lookAt(0,0,0);
+
+            document.getElementById('uses-controls').classList.add('hidden');
+            document.getElementById('eco-controls').classList.remove('hidden');
+            document.getElementById('eco-controls').innerHTML = "<p class='text-gray-800 font-bold'>اضغط على حاوية إعادة التدوير الصحيحة للتخلص من البولي بروبيلين.</p>";
+
+            // Floor
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({color: 0x888888}));
+            floor.rotation.x = -Math.PI / 2;
+            stageGroup.add(floor);
+
+            // Recycling Bin 5 (Correct - PP)
+            const binMat5 = new THREE.MeshStandardMaterial({color: 0x22c55e});
+            const bin5 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 1.5), binMat5);
+            bin5.position.set(2, 1.25, -2);
+            bin5.userData = { isBin: true, correct: true };
+            stageGroup.add(bin5);
+            clickableObjects.push(bin5);
+
+            // Recycling Bin 1 (Wrong - PET)
+            const binMat1 = new THREE.MeshStandardMaterial({color: 0xef4444});
+            const bin1 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 1.5), binMat1);
+            bin1.position.set(0, 1.25, -2);
+            bin1.userData = { isBin: true, correct: false };
+            stageGroup.add(bin1);
+            clickableObjects.push(bin1);
+            
+            // Recycling Bin Paper (Wrong)
+            const binMatP = new THREE.MeshStandardMaterial({color: 0x3b82f6});
+            const binP = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 1.5), binMatP);
+            binP.position.set(-2, 1.25, -2);
+            binP.userData = { isBin: true, correct: false };
+            stageGroup.add(binP);
+            clickableObjects.push(binP);
+
+            // Waste Item (Bottle)
+            const wasteMat = new THREE.MeshStandardMaterial({color: 0x3b82f6});
+            const waste = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1), wasteMat);
+            waste.position.set(0, 0.5, 2);
+            waste.userData = { isWaste: true };
+            stageGroup.add(waste);
+        }
+
+        // --- Interaction Logic ---
+        window.addEventListener('pointerdown', (event) => {
+            if(document.getElementById('modal-overlay').classList.contains('hidden') === false) return;
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const intersects = raycaster.intersectObjects(clickableObjects);
+            if (intersects.length > 0) {
+                const obj = intersects[0].object;
+                
+                if (currentStage === 3) {
+                    if (obj.userData.isDistractor) {
+                        alert("إجابة خاطئة! هذا العنصر ليس مصنوعاً من الـ PP. ابحث عن الأدوات البلاستيكية المناسبة.");
+                    } else if (!obj.userData.found) {
+                        obj.userData.found = true;
+                        obj.material.emissive.setHex(0x00ff00);
+                        itemsFoundCount++;
+                        document.getElementById('items-found').innerText = itemsFoundCount;
+                        if(itemsFoundCount >= 3) {
+                            setTimeout(() => showModal("ممتاز!", "تم التعرف على الاستعمالات الشائعة للـ PP في حياتنا اليومية."), 1000);
+                        }
+                    }
+                } 
+                else if (currentStage === 4 && obj.userData.isBin) {
+                    if(!obj.userData.correct) {
+                        alert("حاوية خاطئة! حاول اختيار الحاوية المخصصة لهذا النوع من البلاستيك.");
+                    } else {
+                        const waste = stageGroup.children.find(c => c.userData && c.userData.isWaste);
+                        if(waste) {
+                            const interval = setInterval(() => {
+                                waste.position.lerp(new THREE.Vector3(2, 2.5, -2), 0.1);
+                                waste.scale.multiplyScalar(0.9);
+                                if(waste.scale.x < 0.1) {
+                                    clearInterval(interval);
+                                    stageGroup.remove(waste);
+                                    showModal("رائع! حماية البيئة تمت", "لقد وضعت البولي بروبيلين في مسار إعادة التدوير الصحيح (كود 5). هذا يقلل من التلوث البلاستيكي في البيئة.");
+                                }
+                            }, 30);
+                        }
+                        obj.userData.isBin = false; // prevent double click
+                    }
+                }
+            }
+        });
+
+        // --- UI Modal Flow ---
+        function showModal(title, body) {
+            document.getElementById('modal-overlay').classList.remove('hidden');
+            if(currentStage === 4) {
+                // Final Win
+                document.getElementById('win-modal').classList.remove('hidden');
+                document.getElementById('msg-modal').classList.add('hidden');
+            } else {
+                // Transition
+                document.getElementById('msg-modal').classList.remove('hidden');
+                document.getElementById('win-modal').classList.add('hidden');
+                document.getElementById('msg-title').innerText = title;
+                document.getElementById('msg-body').innerText = body;
+            }
+        }
+
+        document.getElementById('btn-next-stage').addEventListener('click', () => {
+            document.getElementById('modal-overlay').classList.add('hidden');
+            currentStage++;
+            
+            const titleEl = document.getElementById('stage-title');
+            const descEl = document.getElementById('stage-desc');
+
+            if(currentStage === 2) {
+                titleEl.innerText = "المرحلة 2: الاختبار الحراري";
+                descEl.innerText = "ارفع درجة الحرارة لاكتشاف درجة التزجج (Tg) والانصهار (Tm).";
+                initStage2();
+            } else if (currentStage === 3) {
+                titleEl.innerText = "المرحلة 3: الاستعمالات الواقعية";
+                descEl.innerText = "اكتشف أين نستخدم البولي بروبيلين في المنزل.";
+                initStage3();
+            } else if (currentStage === 4) {
+                titleEl.innerText = "المرحلة 4: البيئة وإعادة التدوير";
+                descEl.innerText = "تعلم كيف نتخلص من نفايات الـ PP بطريقة آمنة.";
+                initStage4();
+            }
+        });
+
+        // --- Game Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+            stageGroup.children.forEach(child => {
+                if(child.userData && child.userData.update) child.userData.update();
+            });
+            renderer.render(scene, camera);
+        }
+
+        // Handle Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start
+        window.onload = () => {
+            initStage1();
+            animate();
+        };
+
+    </script>
+</body>
+</html>
